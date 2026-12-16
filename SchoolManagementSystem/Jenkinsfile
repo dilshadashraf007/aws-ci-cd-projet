@@ -1,0 +1,44 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = "dilshadashraf007/python-app"
+        TAG = "latest"
+    }
+
+    stages {
+        stage('Clone') {
+            steps {
+                git branch: 'main', url: 'https://github.com/dilshadashraf007/c.git'
+            }
+        }
+        stage('Build Docker Image') {
+            steps {
+                bat "docker build -t %IMAGE_NAME%:%TAG% ."
+            }
+        }
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker',
+                        usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    bat '''
+                    echo %DOCKER_PASS%| docker login -u %DOCKER_USER% --password-stdin
+                    docker push %IMAGE_NAME%:%TAG%
+                    '''
+                }
+            }
+        }
+        stage('Deploy to Kubernetes') {
+            steps {
+                bat "kubectl apply -f deployment.yaml -f service.yaml"
+                bat "kubectl rollout restart deployment/python-app"
+                bat "kubectl rollout status deployment/python-app --timeout=180s"
+            }
+        }
+        stage('Show Application URL') {
+            steps {
+                bat "kubectl get svc python-app-service"
+            }
+        }
+    }
+}
